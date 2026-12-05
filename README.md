@@ -1,57 +1,46 @@
-# Divergence Playground — Experiments Hub
+# Experiments hub
 
-Live demo (GitHub Pages):
-- https://iabaldwin.github.io/divergence-playground/
+The index page for [iabaldwin.github.io](https://iabaldwin.github.io/): a grid of tiles, one per experiment.
 
-What is this?
-- A tiny hub with tiles for small interactive experiments.
-- The first experiment is an interactive Divergence Playground for 1D distributions.
+Each experiment lives in its own repository and is published with GitHub Pages, which serves it at `https://iabaldwin.github.io/<repo>/`. This repository only holds the index.
 
-Highlights
-- Drag Gaussian modes for target Q and model P
-- Metrics: KL(P||Q), KL(Q||P), Jensen–Shannon, Jeffreys, Cross‑Entropy, TV, Hellinger, Bhattacharyya, Wasserstein‑1
-- Fit a Gaussian (P) to multi‑modal Q under chosen objective
-- Inset parameter heatmap (μ vs σ) + live optimization path
-- Shift‑drag markers to change σ directly on the plot
-- Unit tests for divergence math and KL asymmetry
+## Experiments
 
-Quick start (dev)
-- Node 18+ (Node 20 recommended)
-- Install: `npm install`
-- Run: `npm run dev`
-- Open: printed local URL (e.g., http://localhost:5173)
+| Experiment | Repository | URL |
+| --- | --- | --- |
+| Divergence Playground | [divergences](https://github.com/iabaldwin/divergences) | [/divergences/](https://iabaldwin.github.io/divergences/) |
 
-Run tests (Node test runner)
-- Build math lib + run tests: `npm run test`
+## Add an experiment
 
-Project structure
-- Hub landing: `src/pages/Landing.tsx`
-- Divergence app: `src/pages/Divergence.tsx`
-- Router shell: `src/App.tsx`
-- Plot + controls: `src/components/*`
-- Math + divergences + optimizer: `src/lib/*`
-- Tests: `tests/divergences.test.js`
+1. Create a repository for it and enable Pages (Settings → Pages → Source: GitHub Actions).
+2. Build it with its base path set to `/<repo>/`. The workflow in `divergences` does this automatically and can be copied as-is for a Vite app.
+3. Add an entry to the `experiments` array in `index.html`:
 
-Add another experiment
-1) Create a page component in `src/pages/MyExperiment.tsx`.
-2) Add a tile in `src/pages/Landing.tsx` linking to `/my-experiment`.
-3) Register a route in `src/App.tsx`.
+   ```js
+   {
+     title: 'My Experiment',
+     path: '/my-experiment/',
+     tag: 'Math',
+     description: 'One or two sentences.',
+     image: '/previews/my-experiment.jpg', // optional, 16:9
+   }
+   ```
 
-Deploy to GitHub Pages
-- This repo ships with a Pages workflow: `.github/workflows/pages.yml`
-- On push to `main`, it builds the app and deploys to Pages.
-- Project Pages URL format: `https://<user>.github.io/<repo>/`.
-- For this repo under user `iabaldwin`: `https://iabaldwin.github.io/divergence-playground/`.
+4. Push to `master`. The site redeploys in about a minute.
 
-Notes on base path (Vite + Router)
-- Vite base is taken from `BASE_PATH` env during build (defaults to `/`).
-- The workflow sets `BASE_PATH=/<repo>/` automatically, so assets and routes work under project pages.
-- A SPA fallback (`dist/404.html`) is created to support deep‑link refreshes.
-- If deploying to a user site repo (`iabaldwin.github.io`), set `BASE_PATH=/` in repo Actions Variables and the workflow will use it.
+## Local preview
 
-Screenshots
-- Drop a screenshot at `docs/preview.png` and embed it here:
-  - `![Preview](docs/preview.png)`
+There is no build step. Serve the folder with any static server:
 
-License
-- MIT or your preferred license.
+```bash
+python3 -m http.server 8000
+```
+
+## Layout
+
+```text
+index.html                  the hub page and the experiments list
+previews/                   tile images
+404.html                    sends unknown paths back to the hub
+.github/workflows/pages.yml publishes the repository root to Pages
+```
