@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import Plot from '../components/Plot'
 import { ComponentList, MetricsTable, ModelPanel } from '../components/Controls'
 import { computeAll } from '../lib/divergences'
@@ -106,7 +105,6 @@ export default function DivergencePage() {
           <span className="tag">Vite + React</span>
         </div>
         <div className="legend">
-          <Link to="/" className="btn ghost" style={{textDecoration:'none'}}>← Experiments</Link>
           <span className="dot q"></span><span>Q (target)</span>
           <span className="dot p"></span><span>P (model)</span>
         </div>
@@ -207,6 +205,10 @@ export default function DivergencePage() {
                   objective={objective}
                   path={fitPath ?? undefined}
                   current={pComps[0]}
+                  onPick={running ? undefined : (mean, sigma) => {
+                    setFitPath(null)
+                    setPComps(prev => [{ ...(prev[0] ?? { weight: 1 }), mean, sigma }])
+                  }}
                 />
               </div>
             )}

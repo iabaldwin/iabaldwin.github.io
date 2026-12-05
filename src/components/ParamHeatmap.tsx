@@ -14,6 +14,8 @@ type Props = {
   objective: import('../lib/optimize').Objective
   path?: { mean: number, sigma: number }[]
   current?: Gaussian
+  // Called with the (mean, sigma) under the pointer on click / drag
+  onPick?: (mean: number, sigma: number) => void
 }
 
 // Viridis colormap (perceptual). t in [0,1] → [r,g,b] in [0,1]
@@ -31,9 +33,9 @@ function viridis(t: number): [number, number, number] {
   return [r, g, bl]
 }
 
-export default function ParamHeatmap({ width, height, domain, sigmaRange, resolution = { nx: 72, ny: 54 }, grid, dx, qY, objective, path, current }: Props) {
+export default function ParamHeatmap({ width, height, domain, sigmaRange, resolution = { nx: 72, ny: 54 }, grid, dx, qY, objective, path, current, onPick }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const pad = { left: 36, right: 12, top: 16, bottom: 26 }
+  const pad = { left: 36, right: 12, top: 16, bottom: 34 }
   const innerW = width - pad.left - pad.right
   const innerH = height - pad.top - pad.bottom
 
@@ -124,7 +126,8 @@ export default function ParamHeatmap({ width, height, domain, sigmaRange, resolu
     // Axes
     ctx.fillStyle = '#9ca3af'
     ctx.font = '11px system-ui, sans-serif'
-    ctx.fillText('μ (mean)', pad.left + innerW/2 - 20, height - 6)
+    const muLabel = 'μ (mean)'
+    ctx.fillText(muLabel, pad.left + innerW - ctx.measureText(muLabel).width, pad.top + innerH + 16)
     ctx.save()
     ctx.translate(8, pad.top + innerH/2 + 20)
     ctx.rotate(-Math.PI/2)
@@ -138,6 +141,11 @@ export default function ParamHeatmap({ width, height, domain, sigmaRange, resolu
 
     // Overlay path
     if (path && path.length > 0) {
+      // Clip to the heatmap so a path that leaves the plotted sigma range doesn't draw over the labels
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(pad.left, pad.top, innerW, innerH)
+      ctx.clip()
       ctx.strokeStyle = '#eab308'
       ctx.lineWidth = 2
       ctx.beginPath()
@@ -146,6 +154,7 @@ export default function ParamHeatmap({ width, height, domain, sigmaRange, resolu
         if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
       }
       ctx.stroke()
+      ctx.restore()
     }
 
     // Best (grid min) marker
@@ -195,8 +204,26 @@ export default function ParamHeatmap({ width, height, domain, sigmaRange, resolu
     ctx.fillText(v95txt, cbx + cbw - ctx.measureText(v95txt).width, cby + cbh + 11)
   }, [width, height, pad.left, pad.right, pad.top, pad.bottom, innerW, innerH, values, vmin, vmax, path, current, minMu, maxMu, minS, maxS])
 
+  function pickAt(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (!onPick) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    // Account for any CSS scaling of the canvas
+    const px = (e.clientX - rect.left) * (width / rect.width)
+    const py = (e.clientY - rect.top) * (height / rect.height)
+    const tx = Math.max(0, Math.min(1, (px - pad.left) / innerW))
+    const ty = Math.max(0, Math.min(1, (py - pad.top) / innerH))
+    onPick(minMu + tx * (maxMu - minMu), minS + ty * (maxS - minS))
+  }
+
   return (
-    <canvas ref={canvasRef} width={width} height={height} style={{ display:'block' }} />
+    <canvas
+      ref={canvasRef}
+      width={width}
+      height={height}
+      style={{ display:'block', cursor: onPick ? 'crosshair' : 'default', touchAction: 'none' }}
+      onPointerDown={e => { if (!onPick) return; e.currentTarget.setPointerCapture(e.pointerId); pickAt(e) }}
+      onPointerMove={e => { if (e.buttons & 1 && e.currentTarget.hasPointerCapture(e.pointerId)) pickAt(e) }}
+    />
   )
 }
 

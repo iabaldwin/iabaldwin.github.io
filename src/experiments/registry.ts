@@ -10,7 +10,7 @@ export type ExperimentMeta = {
 export const experiments: ExperimentMeta[] = [
   {
     id: 'divergence',
-    path: '/experiments/divergence',
+    path: '/',
     title: 'Divergence Playground',
     description: 'Drag Gaussian modes, compare KL both ways, JS, TV, Hellinger, Bhattacharyya, W1. Fit a Gaussian to a multi‑modal target and watch the path.',
     badge: 'New',

@@ -79,17 +79,41 @@ export async function fitModelToTarget(opts: FitOptions): Promise<{ comps: Gauss
   const eps = makeEps(model, domain)
   const history: number[] = []
 
+  const f = (th: Float64Array) => objectiveForTheta(model, th, targetY, grid, dx, objective)
+  const maxStep = makeMaxStep(model, domain)
+  let value = f(theta)
+  // Step-size multiplier on top of lr: shrinks when a step fails to improve, grows when it succeeds.
+  let alpha = 1
+
   for (let t = 0; t < steps; t++) {
     if (abortSignal && abortSignal()) break
-    const grad = finiteDiffGrad(theta, eps, (th) => objectiveForTheta(model, th, targetY, grid, dx, objective))
-    for (let i = 0; i < theta.length; i++) theta[i] -= lr * grad[i]
-    // Clamp means into domain to avoid drifting too far
-    clampMeansInPlace(model, theta, domain)
+    const grad = finiteDiffGrad(theta, eps, f)
 
-    const comps = unpackParams(model, theta)
-    const value = objectiveForTheta(model, theta, targetY, grid, dx, objective)
+    // Backtracking: only accept a step that lowers the objective.
+    let accepted = false
+    for (let tries = 0; tries < 20; tries++) {
+      const cand = theta.slice() as Float64Array
+      for (let i = 0; i < cand.length; i++) {
+        // Trust region: cap how far any one parameter can move in a single step
+        const d = Math.max(-maxStep[i], Math.min(maxStep[i], alpha * lr * grad[i]))
+        cand[i] -= d
+      }
+      clampParamsInPlace(model, cand, domain)
+      const v = f(cand)
+      if (Number.isFinite(v) && v < value) {
+        theta = cand
+        value = v
+        accepted = true
+        alpha = Math.min(alpha * 1.5, 64)
+        break
+      }
+      alpha *= 0.5
+    }
+
     history.push(value)
-    if (onUpdate) onUpdate(comps, t, value)
+    if (onUpdate) onUpdate(unpackParams(model, theta), t, value)
+    // No improving step even at a tiny step size: converged
+    if (!accepted) break
     // Yield: RAF in browser, setImmediate/timeout in Node
     await yieldTick()
   }
@@ -132,13 +156,23 @@ function makeEps(model: ModelType, domain: [number, number]): Float64Array {
   return eps
 }
 
-function clampMeansInPlace(model: ModelType, theta: Float64Array, domain: [number, number]) {
-  if (model.kind === 'gaussian') {
-    theta[0] = Math.max(domain[0], Math.min(domain[1], theta[0]))
-    return
-  }
-  const k = model.k
+// Largest move allowed per step: 4% of the domain for means, ~22% relative change for sigmas, 0.5 for logits
+function makeMaxStep(model: ModelType, domain: [number, number]): Float64Array {
+  const w = domain[1] - domain[0]
+  const k = model.kind === 'gaussian' ? 1 : model.k
+  const out = new Float64Array(model.kind === 'gaussian' ? 2 : 3 * k)
+  for (let i = 0; i < k; i++) out[i] = 0.04 * w
+  for (let i = 0; i < k; i++) out[k + i] = 0.2
+  for (let i = 2 * k; i < out.length; i++) out[i] = 0.5
+  return out
+}
+
+// Keep means inside the domain and sigmas between 1e-3 and the domain width
+function clampParamsInPlace(model: ModelType, theta: Float64Array, domain: [number, number]) {
+  const k = model.kind === 'gaussian' ? 1 : model.k
+  const loS = Math.log(1e-3), hiS = Math.log(domain[1] - domain[0])
   for (let i = 0; i < k; i++) theta[i] = Math.max(domain[0], Math.min(domain[1], theta[i]))
+  for (let i = 0; i < k; i++) theta[k + i] = Math.max(loS, Math.min(hiS, theta[k + i]))
 }
 
 async function yieldTick(): Promise<void> {
